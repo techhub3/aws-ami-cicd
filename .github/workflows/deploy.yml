@@ -1,0 +1,76 @@
+name: "Build AMI and Deploy"
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # lets GitHub issue the OIDC token
+  contents: read
+
+concurrency:
+  group: ami-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+jobs:
+
+  build-ami:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Repository Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Configure AWS Credentials (OIDC)"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: "Packer Setup"
+        uses: hashicorp/setup-packer@v3
+
+      - name: "Packer Init"
+        run: packer init .
+        working-directory: ./packer
+
+      - name: "Packer Validate"
+        run: packer validate -var-file=variables.pkrvars.hcl -var "git_commit_id=${{ github.sha }}" .
+        working-directory: ./packer
+
+      - name: "Packer Build"
+        run: packer build -var-file=variables.pkrvars.hcl -var "git_commit_id=${{ github.sha }}" .
+        working-directory: ./packer
+
+  deploy:
+    needs: build-ami
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Repository Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Configure AWS Credentials (OIDC)"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: "Terraform Setup"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: "Terraform Init"
+        run: terraform init
+        working-directory: ./terraform
+
+      - name: "Terraform Apply"
+        run: terraform apply -auto-approve
+        working-directory: ./terraform
+
+      - name: "Show Website URL"
+        run: terraform output website_url
+        working-directory: ./terraform

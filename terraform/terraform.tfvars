@@ -1,0 +1,12 @@
+project_name        = "cafe-ami"
+project_environment = "production"
+ec2_type            = "t3.micro"
+default_vpc_id      = "vpc-07a46d071d72bb933"
+frontend_ports      = ["80"]
+domain_name         = ""
+hostname            = ""
+key_name            = "ami-project-key"
+ssh_cidr            = "13.234.134.118/32"
+min_size            = 1
+max_size            = 3
+desired_capacity    = 2

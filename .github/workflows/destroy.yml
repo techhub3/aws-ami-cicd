@@ -1,0 +1,54 @@
+name: "Destroy Infrastructure"
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_destroy:
+        description: "Confirm infrastructure destruction"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+
+jobs:
+  destroy:
+    if: ${{ github.event.inputs.confirm_destroy == 'yes' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Repository Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Configure AWS Credentials (OIDC)"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: "Terraform Setup"
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: "Terraform Init"
+        run: terraform init
+        working-directory: ./terraform
+
+      - name: "Terraform Destroy"
+        run: terraform destroy -auto-approve
+        working-directory: ./terraform
+
+      - name: "Delete AMIs and Snapshots"
+        run: |
+          for AMI in $(aws ec2 describe-images --owners self --filters "Name=tag:Project,Values=cafe-ami" --query 'Images[].ImageId' --output text); do
+            SNAPS=$(aws ec2 describe-images --image-ids $AMI --query 'Images[0].BlockDeviceMappings[].Ebs.SnapshotId' --output text)
+            aws ec2 deregister-image --image-id $AMI
+            for SNAP in $SNAPS; do aws ec2 delete-snapshot --snapshot-id $SNAP; done
+          done
