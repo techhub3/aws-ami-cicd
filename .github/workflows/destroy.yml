@@ -26,10 +26,11 @@ jobs:
       - name: "Repository Checkout"
         uses: actions/checkout@v4
 
-      - name: "Configure AWS Credentials (OIDC)"
+      - name: "Configure AWS Credentials"
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SEC
           aws-region: ${{ env.AWS_REGION }}
 
       - name: "Terraform Setup"
@@ -52,3 +53,4 @@ jobs:
             aws ec2 deregister-image --image-id $AMI
             for SNAP in $SNAPS; do aws ec2 delete-snapshot --snapshot-id $SNAP; done
           done
+
